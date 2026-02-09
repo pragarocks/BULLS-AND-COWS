@@ -1,91 +1,331 @@
 <!DOCTYPE html>
-<html lang="en" >
+<html lang="en">
 <head>
-  <meta charset="UTF-8">
-  <title>VU-VRM</title>
-  <link rel="stylesheet" href="./style.css">
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Cows & Bulls - Ultimate</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&display=swap');
+        body { font-family: 'JetBrains Mono', monospace; }
+        .guess-row { animation: slideIn 0.3s ease-out forwards; opacity: 0; transform: translateX(-10px); }
+        @keyframes slideIn { to { opacity: 1; transform: translateX(0); } }
+        /* Custom Scrollbar */
+        ::-webkit-scrollbar { width: 8px; }
+        ::-webkit-scrollbar-track { background: #1e293b; }
+        ::-webkit-scrollbar-thumb { background: #334155; border-radius: 4px; }
+        ::-webkit-scrollbar-thumb:hover { background: #475569; }
+    </style>
 </head>
+<body class="bg-slate-900 text-slate-100 min-h-screen flex flex-col items-center py-6 px-4 selection:bg-emerald-500/30">
 
-<body>
-<!-- three.min.js r110 -->
-<script src="https://cdn.jsdelivr.net/npm/three@0.110.0/build/three.min.js"></script>
+    <!-- Header & Stats -->
+    <header class="w-full max-w-md flex justify-between items-end mb-6">
+        <div>
+            <h1 class="text-3xl font-bold text-emerald-400">Cows & Bulls</h1>
+            <div class="text-xs text-slate-400 mt-1 flex gap-3">
+                <span class="flex items-center"><span class="w-2 h-2 bg-emerald-500 rounded-full mr-1"></span>Bull (Exact)</span>
+                <span class="flex items-center"><span class="w-2 h-2 bg-yellow-500 rounded-full mr-1"></span>Cow (Partial)</span>
+            </div>
+        </div>
+        <div class="text-right">
+            <div class="text-xs text-slate-500 uppercase tracking-wider">Session Best</div>
+            <div id="best-score" class="text-2xl font-bold text-yellow-400">--</div>
+        </div>
+    </header>
 
-<!-- GLTFLoader.js -->
-<script src="https://cdn.jsdelivr.net/gh/mrdoob/three.js@r110/examples/js/loaders/GLTFLoader.js"></script>
-
-<!-- OrbitControls.js -->
-<script src="https://cdn.jsdelivr.net/gh/mrdoob/three.js@r110/examples/js/controls/OrbitControls.js"></script>
-
-<!-- pixiv three-vrm.js -->
-<script src="https://unpkg.com/@pixiv/three-vrm@0.3.0/lib/three-vrm.js"></script>
-
-<script  src="./script.js"></script>
-
- <div class="backplate" id="backplate" >
-    <h1>VU-VRM</h1>
-      <h3>A simple mic-driven VRM client</h3>
-      <h4>Mic access required / Designed for use in OBS</h4>
-      <h4>Built for hands-free webcam-free inclusivity</h4>
-  
+    <!-- Difficulty Selector -->
+    <div class="w-full max-w-md grid grid-cols-4 gap-2 mb-4 bg-slate-800 p-1 rounded-lg" id="difficulty-selector">
+        <button onclick="setDifficulty(3)" class="diff-btn py-1 text-sm rounded transition-colors hover:bg-slate-700 data-[active=true]:bg-emerald-600 data-[active=true]:text-white text-slate-400" data-len="3">Easy (3)</button>
+        <button onclick="setDifficulty(4)" class="diff-btn py-1 text-sm rounded transition-colors hover:bg-slate-700 data-[active=true]:bg-emerald-600 data-[active=true]:text-white text-slate-400" data-len="4">Mid (4)</button>
+        <button onclick="setDifficulty(5)" class="diff-btn py-1 text-sm rounded transition-colors hover:bg-slate-700 data-[active=true]:bg-emerald-600 data-[active=true]:text-white text-slate-400" data-len="5">Hard (5)</button>
+        <button onclick="setDifficulty(6)" class="diff-btn py-1 text-sm rounded transition-colors hover:bg-slate-700 data-[active=true]:bg-emerald-600 data-[active=true]:text-white text-slate-400" data-len="6">Pro (6)</button>
     </div>
 
-    <div id="credits" class="credits" onclick="hideinfo()"> 
-      <p>v1.0 by itsTallulahhh</p>
-      <p>an Automattic Empathy</p>
-      <p>Microphone permission required</p>
+    <!-- Game Board -->
+    <main class="w-full max-w-md bg-slate-800 rounded-xl shadow-2xl overflow-hidden border border-slate-700 flex flex-col" style="height: 60vh; min-height: 400px;">
+        
+        <!-- Game Info Bar -->
+        <div class="bg-slate-900/50 p-2 flex justify-between items-center text-xs text-slate-400 border-b border-slate-700 px-4">
+            <span>Target: <span id="target-len" class="text-emerald-400 font-bold">4</span> letters</span>
+            <span>Attempts: <span id="attempt-count" class="text-white">0</span> / <span id="max-attempts">10</span></span>
+        </div>
 
-      <p>Click to dismiss</p>
+        <!-- Scrollable History -->
+        <div id="game-history" class="flex-1 overflow-y-auto p-4 space-y-2 relative">
+            <div id="start-msg" class="absolute inset-0 flex flex-col items-center justify-center text-slate-600 opacity-50 pointer-events-none">
+                <svg class="w-16 h-16 mb-2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z"></path></svg>
+                <p>Start guessing...</p>
+            </div>
+        </div>
 
-</div>
+        <!-- Input Area -->
+        <div class="bg-slate-900 p-4 border-t border-slate-700">
+            <div class="relative">
+                <input type="text" id="guess-input" 
+                    class="w-full bg-slate-800 border-2 border-slate-600 rounded-lg pl-4 pr-24 py-3 text-lg tracking-[0.2em] uppercase focus:border-emerald-500 focus:outline-none transition-colors placeholder-slate-600 font-bold"
+                    placeholder="WORD" autocomplete="off" spellcheck="false">
+                
+                <button id="submit-btn" onclick="handleGuess()" 
+                    class="absolute right-1.5 top-1.5 bottom-1.5 bg-emerald-600 hover:bg-emerald-500 text-white font-bold px-4 rounded md:px-6 transition-all active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed">
+                    GO
+                </button>
+            </div>
+            <div class="flex justify-between items-center mt-2 h-5">
+                <p id="error-msg" class="text-red-400 text-xs opacity-0 transition-opacity">Invalid word length</p>
+                <!-- Give Up Button -->
+                <button onclick="giveUp()" class="text-xs text-slate-500 hover:text-red-400 underline decoration-slate-600 transition-colors">Give Up (Show Answer)</button>
+            </div>
+        </div>
+    </main>
 
-    <div id="infobar" class="infobar" >
-      <p><small>Launch OBS with these arguments to use this as a Browser Source:</small></p>
-      <p><span class="highlight">--use-fake-ui-for-media-stream --allow-file-access-from-files</span></p>
+    <!-- Modal -->
+    <div id="modal" class="fixed inset-0 bg-black/90 backdrop-blur-sm hidden flex items-center justify-center z-50 p-4">
+        <div class="bg-slate-800 p-6 md:p-8 rounded-2xl border border-slate-600 max-w-sm w-full text-center shadow-2xl relative overflow-hidden transform transition-all">
+            
+            <h2 id="modal-title" class="text-3xl font-black mb-2 tracking-tight">VICTORY!</h2>
+            <div id="modal-content" class="text-slate-300 mb-8 space-y-2">
+                <!-- Dynamic Content -->
+            </div>
+
+            <button onclick="initGame()" class="w-full bg-emerald-500 hover:bg-emerald-400 text-slate-900 font-bold py-3 rounded-xl transition-transform hover:-translate-y-1 active:translate-y-0 shadow-lg shadow-emerald-500/20">
+                New Game (New Word)
+            </button>
+        </div>
     </div>
 
-    <div class="interface" id="interface" onclick="interface()">
+    <script>
+        // --- Game Config & State ---
+        const GAME_CONFIG = {
+            3: { words: ["CAT", "DOG", "SUN", "RUN", "BAT", "SKY", "FOX", "BOX", "RED", "CAR", "HAT", "CUP", "MAP", "KEY", "LOG", "NET", "RAT", "PIG", "COW", "FLY", "ZOO", "GEM", "JOY", "ACE", "ICE"], maxAttempts: 8 },
+            4: { words: ["WORD", "GAME", "PLAY", "CODE", "HACK", "DATA", "NODE", "JAVA", "RUBY", "BYTE", "FILE", "DISK", "VIEW", "TEXT", "USER", "HOST", "LINK", "PATH", "PORT", "BIOS", "CHAT", "MAIL", "LIST", "LOOP"], maxAttempts: 10 },
+            5: { words: ["APPLE", "BEACH", "BRAIN", "BREAD", "BRUSH", "CHAIR", "CHEST", "CHORD", "CLICK", "CLOCK", "CLOUD", "DANCE", "DIARY", "DRINK", "DRIVE", "EARTH", "FEAST", "FIELD", "FRUIT", "GLASS", "PIZZA", "WATER", "PARTY"], maxAttempts: 12 },
+            6: { words: ["BANANA", "BRIDGE", "BUTTON", "CAMERA", "CANYON", "CARPET", "CASTLE", "CIRCLE", "COFFEE", "DOCTOR", "DONKEY", "DRIVER", "ENERGY", "ENGINE", "FAMILY", "FARMER", "FINGER", "FLOWER", "FOREST", "FRIDGE", "PLANET", "ROCKET"], maxAttempts: 14 }
+        };
 
-      <div class="closebtn" id="closebtn" onclick="hideinterface()">❌</div>
+        let currentWord = "";
+        let currentLen = 4;
+        let attempts = 0;
+        let sessionBestScore = Infinity; 
+        let maxAttempts = 10;
+        let gameOver = false;
 
-      <div class="sliders" id="sliders">
+        // --- DOM Elements ---
+        const els = {
+            input: document.getElementById('guess-input'),
+            history: document.getElementById('game-history'),
+            startMsg: document.getElementById('start-msg'),
+            error: document.getElementById('error-msg'),
+            targetLen: document.getElementById('target-len'),
+            attemptCount: document.getElementById('attempt-count'),
+            maxAttemptCount: document.getElementById('max-attempts'),
+            diffBtns: document.querySelectorAll('.diff-btn'),
+            modal: document.getElementById('modal'),
+            modalTitle: document.getElementById('modal-title'),
+            modalContent: document.getElementById('modal-content'),
+            bestScore: document.getElementById('best-score')
+        };
 
-      <p>
-          <span class="controlboxlabel">Input Volume VU</span>
-          <input type="range" min="0" max="100" value="10" class="slider" id="inputlevel">
+        // --- Initialization ---
+        function setDifficulty(len) {
+            currentLen = len;
+            // Update UI Buttons
+            els.diffBtns.forEach(btn => {
+                if(parseInt(btn.dataset.len) === len) {
+                    btn.setAttribute('data-active', 'true');
+                } else {
+                    btn.removeAttribute('data-active');
+                }
+            });
+            initGame();
+        }
 
-          <br>
+        function initGame() {
+            // Pick a NEW random word
+            const config = GAME_CONFIG[currentLen];
+            let newWord = config.words[Math.floor(Math.random() * config.words.length)];
+            
+            // Simple check to try and avoid getting the exact same word twice in a row if possible
+            if (newWord === currentWord && config.words.length > 1) {
+                while (newWord === currentWord) {
+                    newWord = config.words[Math.floor(Math.random() * config.words.length)];
+                }
+            }
+            currentWord = newWord;
 
-          <span class="controlboxlabel">Mouth Threshold</span>
-          <input type="range" min="0" max="50" value="10" class="slider" id="mouththreshold">
+            maxAttempts = config.maxAttempts;
+            attempts = 0;
+            gameOver = false;
+            
+            console.log(`New Secret (${currentLen}):`, currentWord); // Debug
 
-          <br>
-          <span class="controlboxlabel">Body Threshold</span>
-          <input type="range" min="0" max="50" value="10" class="slider" id="bodythreshold">
+            // Reset UI
+            els.history.innerHTML = '';
+            els.history.appendChild(els.startMsg);
+            els.startMsg.style.display = 'flex';
+            els.input.value = '';
+            els.input.disabled = false;
+            els.input.maxLength = currentLen;
+            els.input.focus();
+            els.targetLen.textContent = currentLen;
+            els.attemptCount.textContent = '0';
+            els.maxAttemptCount.textContent = maxAttempts;
+            els.modal.classList.add('hidden');
+            els.error.classList.add('opacity-0');
+        }
 
-          <br>
-          <span class="controlboxlabel">Mouth Gain Boost</span>
-          <input type="range" min="0" max="25" value="10" class="slider" id="mouthboost">
+        // --- Core Logic ---
+        function giveUp() {
+            if (gameOver) return;
+            
+            gameOver = true;
+            els.input.disabled = true;
 
-          <br>
-          <span class="controlboxlabel">Body Gain Boost</span>
-          <input type="range" min="0" max="25" value="10" class="slider" id="bodymotion">
+            // Show "Gave Up" Modal
+            els.modalTitle.textContent = "YOU GAVE UP";
+            els.modalTitle.className = "text-3xl font-black mb-2 tracking-tight text-slate-400";
+            els.modalContent.innerHTML = `
+                <p class="text-slate-400 mb-2">The secret word was:</p>
+                <div class="text-4xl font-bold text-white tracking-[0.2em] my-6 bg-slate-900 py-6 rounded-xl border border-slate-700 shadow-inner">${currentWord}</div>
+                <p class="text-sm opacity-75 text-slate-500">Don't worry, try another word!</p>
+            `;
+            els.modal.classList.remove('hidden');
+        }
 
-          <br>
-          <span class="controlboxlabel">Serious / Smiling</span>
-          <input type="range" min="0" max="100" value="80" class="slider" id="expression">
+        function getScore(secret, guess) {
+            let bulls = 0;
+            let cows = 0;
+            let sArr = secret.split('');
+            let gArr = guess.split('');
 
-          </p>
-        
-      </div>
-      
-      <div class="fileinput" id="fileinput">
-          <p>
-            <input id="file" class="file" type="file" accept=".vrm,.VRM" onchange="dofile()"></p>
-      </div>
-      
+            // 1. Find Bulls
+            for (let i = 0; i < secret.length; i++) {
+                if (sArr[i] === gArr[i]) {
+                    bulls++;
+                    sArr[i] = null;
+                    gArr[i] = null;
+                }
+            }
 
-        
-    </div> 
+            // 2. Find Cows
+            for (let i = 0; i < secret.length; i++) {
+                if (gArr[i] !== null) {
+                    let idx = sArr.indexOf(gArr[i]);
+                    if (idx !== -1) {
+                        cows++;
+                        sArr[idx] = null;
+                    }
+                }
+            }
+            return { bulls, cows };
+        }
 
-  </body>
-  </html>
+        function handleGuess() {
+            if (gameOver) return;
+
+            const guess = els.input.value.toUpperCase().trim();
+
+            if (guess.length !== currentLen) {
+                showError(`Word must be ${currentLen} letters`);
+                return;
+            }
+            if (!/^[A-Z]+$/.test(guess)) {
+                showError("Only letters allowed");
+                return;
+            }
+
+            els.error.classList.add('opacity-0');
+            els.startMsg.style.display = 'none';
+
+            attempts++;
+            els.attemptCount.textContent = attempts;
+            
+            const score = getScore(currentWord, guess);
+            addHistoryRow(guess, score);
+            els.input.value = '';
+            
+            els.history.scrollTo({ top: els.history.scrollHeight, behavior: 'smooth' });
+
+            if (score.bulls === currentLen) {
+                handleWin();
+            } else if (attempts >= maxAttempts) {
+                handleLoss();
+            }
+        }
+
+        function addHistoryRow(word, { bulls, cows }) {
+            const row = document.createElement('div');
+            row.className = 'guess-row flex justify-between items-center bg-slate-700/40 p-3 rounded-lg border border-slate-700/50 hover:border-slate-600 transition-colors';
+            
+            let lettersHtml = '<div class="flex gap-1">';
+            for (let char of word) {
+                lettersHtml += `<div class="w-8 h-9 flex items-center justify-center bg-slate-800 rounded text-slate-200 font-bold border-b-2 border-slate-900 shadow-sm">${char}</div>`;
+            }
+            lettersHtml += '</div>';
+
+            const scoreHtml = `
+                <div class="flex gap-3 text-sm font-bold pl-2">
+                    <div class="flex flex-col items-center leading-none">
+                        <span class="text-emerald-400 text-lg">${bulls}</span>
+                        <span class="text-[10px] text-emerald-500/70 uppercase">Bull</span>
+                    </div>
+                    <div class="flex flex-col items-center leading-none">
+                        <span class="text-yellow-400 text-lg">${cows}</span>
+                        <span class="text-[10px] text-yellow-500/70 uppercase">Cow</span>
+                    </div>
+                </div>
+            `;
+
+            row.innerHTML = lettersHtml + scoreHtml;
+            els.history.appendChild(row);
+        }
+
+        function handleWin() {
+            gameOver = true;
+            els.input.disabled = true;
+            
+            if (attempts < sessionBestScore) {
+                sessionBestScore = attempts;
+                els.bestScore.textContent = sessionBestScore;
+            }
+
+            els.modalTitle.textContent = "VICTORY! 🎉";
+            els.modalTitle.className = "text-3xl font-black mb-2 tracking-tight text-emerald-400";
+            els.modalContent.innerHTML = `
+                <p>You found <span class="text-white font-bold tracking-widest bg-slate-700 px-2 py-0.5 rounded">${currentWord}</span></p>
+                <p class="text-sm mt-2">Guesses: <span class="text-emerald-400 font-bold text-lg">${attempts}</span></p>
+            `;
+            setTimeout(() => els.modal.classList.remove('hidden'), 500);
+        }
+
+        function handleLoss() {
+            gameOver = true;
+            els.input.disabled = true;
+            
+            els.modalTitle.textContent = "OUT OF MOVES";
+            els.modalTitle.className = "text-3xl font-black mb-2 tracking-tight text-red-500";
+            els.modalContent.innerHTML = `
+                <p>The secret word was:</p>
+                <div class="text-3xl font-bold text-white tracking-[0.2em] my-4 bg-slate-900 p-4 rounded-lg border border-slate-700">${currentWord}</div>
+                <p class="text-sm opacity-75">Better luck next time!</p>
+            `;
+            setTimeout(() => els.modal.classList.remove('hidden'), 500);
+        }
+
+        function showError(msg) {
+            els.error.textContent = msg;
+            els.error.classList.remove('opacity-0');
+            els.input.parentElement.classList.add('animate-pulse');
+            setTimeout(() => els.input.parentElement.classList.remove('animate-pulse'), 500);
+        }
+
+        els.input.addEventListener('keypress', (e) => {
+            if (e.key === 'Enter') handleGuess();
+        });
+
+        setDifficulty(4); 
+    </script>
+</body>
+</html>
+
+
