@@ -3,14 +3,18 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Cows & Bulls - Ultimate</title>
+    <title>Cows & Bulls - Unlimited</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <style>
         @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&display=swap');
         body { font-family: 'JetBrains Mono', monospace; }
         .guess-row { animation: slideIn 0.3s ease-out forwards; opacity: 0; transform: translateX(-10px); }
         @keyframes slideIn { to { opacity: 1; transform: translateX(0); } }
-        /* Custom Scrollbar */
+        
+        /* Loading Spinner */
+        .loader { border: 3px solid #1e293b; border-radius: 50%; border-top: 3px solid #10b981; width: 24px; height: 24px; animation: spin 1s linear infinite; }
+        @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+
         ::-webkit-scrollbar { width: 8px; }
         ::-webkit-scrollbar-track { background: #1e293b; }
         ::-webkit-scrollbar-thumb { background: #334155; border-radius: 4px; }
@@ -47,23 +51,27 @@
         
         <!-- Game Info Bar -->
         <div class="bg-slate-900/50 p-2 flex justify-between items-center text-xs text-slate-400 border-b border-slate-700 px-4">
-            <span>Target: <span id="target-len" class="text-emerald-400 font-bold">4</span> letters</span>
+            <span class="flex items-center gap-2">Target: <span id="target-len" class="text-emerald-400 font-bold">4</span> letters</span>
             <span>Attempts: <span id="attempt-count" class="text-white">0</span> / <span id="max-attempts">10</span></span>
         </div>
 
         <!-- Scrollable History -->
         <div id="game-history" class="flex-1 overflow-y-auto p-4 space-y-2 relative">
-            <div id="start-msg" class="absolute inset-0 flex flex-col items-center justify-center text-slate-600 opacity-50 pointer-events-none">
-                <svg class="w-16 h-16 mb-2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z"></path></svg>
-                <p>Start guessing...</p>
+            
+            <!-- Start / Loading Message -->
+            <div id="start-msg" class="absolute inset-0 flex flex-col items-center justify-center text-slate-600 pointer-events-none transition-opacity duration-300">
+                <div id="loading-spinner" class="loader mb-3 hidden"></div>
+                <p id="start-text" class="opacity-50">Start guessing...</p>
+                <p id="loading-text" class="text-xs text-emerald-500 hidden animate-pulse">Hunting for a word...</p>
             </div>
+
         </div>
 
         <!-- Input Area -->
         <div class="bg-slate-900 p-4 border-t border-slate-700">
             <div class="relative">
                 <input type="text" id="guess-input" 
-                    class="w-full bg-slate-800 border-2 border-slate-600 rounded-lg pl-4 pr-24 py-3 text-lg tracking-[0.2em] uppercase focus:border-emerald-500 focus:outline-none transition-colors placeholder-slate-600 font-bold"
+                    class="w-full bg-slate-800 border-2 border-slate-600 rounded-lg pl-4 pr-24 py-3 text-lg tracking-[0.2em] uppercase focus:border-emerald-500 focus:outline-none transition-colors placeholder-slate-600 font-bold disabled:opacity-50"
                     placeholder="WORD" autocomplete="off" spellcheck="false">
                 
                 <button id="submit-btn" onclick="handleGuess()" 
@@ -73,8 +81,7 @@
             </div>
             <div class="flex justify-between items-center mt-2 h-5">
                 <p id="error-msg" class="text-red-400 text-xs opacity-0 transition-opacity">Invalid word length</p>
-                <!-- Give Up Button -->
-                <button onclick="giveUp()" class="text-xs text-slate-500 hover:text-red-400 underline decoration-slate-600 transition-colors">Give Up (Show Answer)</button>
+                <button onclick="giveUp()" id="give-up-btn" class="text-xs text-slate-500 hover:text-red-400 underline decoration-slate-600 transition-colors">Give Up (Show Answer)</button>
             </div>
         </div>
     </main>
@@ -95,13 +102,15 @@
     </div>
 
     <script>
-        // --- Game Config & State ---
-        const GAME_CONFIG = {
-            3: { words: ["CAT", "DOG", "SUN", "RUN", "BAT", "SKY", "FOX", "BOX", "RED", "CAR", "HAT", "CUP", "MAP", "KEY", "LOG", "NET", "RAT", "PIG", "COW", "FLY", "ZOO", "GEM", "JOY", "ACE", "ICE"], maxAttempts: 8 },
-            4: { words: ["WORD", "GAME", "PLAY", "CODE", "HACK", "DATA", "NODE", "JAVA", "RUBY", "BYTE", "FILE", "DISK", "VIEW", "TEXT", "USER", "HOST", "LINK", "PATH", "PORT", "BIOS", "CHAT", "MAIL", "LIST", "LOOP"], maxAttempts: 10 },
-            5: { words: ["APPLE", "BEACH", "BRAIN", "BREAD", "BRUSH", "CHAIR", "CHEST", "CHORD", "CLICK", "CLOCK", "CLOUD", "DANCE", "DIARY", "DRINK", "DRIVE", "EARTH", "FEAST", "FIELD", "FRUIT", "GLASS", "PIZZA", "WATER", "PARTY"], maxAttempts: 12 },
-            6: { words: ["BANANA", "BRIDGE", "BUTTON", "CAMERA", "CANYON", "CARPET", "CASTLE", "CIRCLE", "COFFEE", "DOCTOR", "DONKEY", "DRIVER", "ENERGY", "ENGINE", "FAMILY", "FARMER", "FINGER", "FLOWER", "FOREST", "FRIDGE", "PLANET", "ROCKET"], maxAttempts: 14 }
+        // --- Fallback Words (Offline Mode) ---
+        const FALLBACK_WORDS = {
+            3: ["CAT", "DOG", "SUN", "RUN", "BAT", "SKY", "FOX", "BOX", "RED", "CAR", "HAT", "CUP", "MAP", "KEY", "LOG"],
+            4: ["WORD", "GAME", "PLAY", "CODE", "HACK", "DATA", "NODE", "JAVA", "RUBY", "BYTE", "FILE", "DISK", "VIEW"],
+            5: ["APPLE", "BEACH", "BRAIN", "BREAD", "BRUSH", "CHAIR", "CHEST", "CHORD", "CLICK", "CLOCK", "CLOUD"],
+            6: ["BANANA", "BRIDGE", "BUTTON", "CAMERA", "CANYON", "CARPET", "CASTLE", "CIRCLE", "COFFEE", "DOCTOR"]
         };
+
+        const MAX_ATTEMPTS_CONFIG = { 3: 8, 4: 10, 5: 12, 6: 14 };
 
         let currentWord = "";
         let currentLen = 4;
@@ -109,12 +118,18 @@
         let sessionBestScore = Infinity; 
         let maxAttempts = 10;
         let gameOver = false;
+        let isLoading = false;
 
         // --- DOM Elements ---
         const els = {
             input: document.getElementById('guess-input'),
+            submitBtn: document.getElementById('submit-btn'),
+            giveUpBtn: document.getElementById('give-up-btn'),
             history: document.getElementById('game-history'),
             startMsg: document.getElementById('start-msg'),
+            startText: document.getElementById('start-text'),
+            loadingSpinner: document.getElementById('loading-spinner'),
+            loadingText: document.getElementById('loading-text'),
             error: document.getElementById('error-msg'),
             targetLen: document.getElementById('target-len'),
             attemptCount: document.getElementById('attempt-count'),
@@ -126,62 +141,102 @@
             bestScore: document.getElementById('best-score')
         };
 
+        // --- Fetch Logic ---
+        async function fetchRandomWord(length) {
+            try {
+                // Using Datamuse API: sp=????? (pattern matching) & max=50 results
+                const pattern = "?".repeat(length);
+                const response = await fetch(`https://api.datamuse.com/words?sp=${pattern}&max=50`);
+                if (!response.ok) throw new Error("API Error");
+                
+                const data = await response.json();
+                
+                // Filter: ensure strictly letters (no hyphens/spaces) and correct length
+                const validWords = data
+                    .map(item => item.word.toUpperCase())
+                    .filter(w => w.length === length && /^[A-Z]+$/.test(w));
+
+                if (validWords.length === 0) throw new Error("No valid words found");
+
+                // Pick random
+                return validWords[Math.floor(Math.random() * validWords.length)];
+
+            } catch (error) {
+                console.warn("API failed, using fallback list.", error);
+                const list = FALLBACK_WORDS[length];
+                return list[Math.floor(Math.random() * list.length)];
+            }
+        }
+
         // --- Initialization ---
         function setDifficulty(len) {
             currentLen = len;
-            // Update UI Buttons
             els.diffBtns.forEach(btn => {
-                if(parseInt(btn.dataset.len) === len) {
-                    btn.setAttribute('data-active', 'true');
-                } else {
-                    btn.removeAttribute('data-active');
-                }
+                if(parseInt(btn.dataset.len) === len) btn.setAttribute('data-active', 'true');
+                else btn.removeAttribute('data-active');
             });
             initGame();
         }
 
-        function initGame() {
-            // Pick a NEW random word
-            const config = GAME_CONFIG[currentLen];
-            let newWord = config.words[Math.floor(Math.random() * config.words.length)];
+        async function initGame() {
+            if (isLoading) return; // Prevent double clicks
             
-            // Simple check to try and avoid getting the exact same word twice in a row if possible
-            if (newWord === currentWord && config.words.length > 1) {
-                while (newWord === currentWord) {
-                    newWord = config.words[Math.floor(Math.random() * config.words.length)];
-                }
-            }
-            currentWord = newWord;
-
-            maxAttempts = config.maxAttempts;
-            attempts = 0;
+            // UI State: Loading
+            isLoading = true;
             gameOver = false;
-            
-            console.log(`New Secret (${currentLen}):`, currentWord); // Debug
-
-            // Reset UI
-            els.history.innerHTML = '';
-            els.history.appendChild(els.startMsg);
-            els.startMsg.style.display = 'flex';
             els.input.value = '';
+            els.input.disabled = true;
+            els.submitBtn.disabled = true;
+            els.giveUpBtn.style.visibility = 'hidden';
+            els.history.innerHTML = ''; // Clear history
+            els.history.appendChild(els.startMsg); // Put back start msg container
+            els.startMsg.style.display = 'flex';
+            
+            // Show Spinner
+            els.startText.style.display = 'none';
+            els.loadingSpinner.style.display = 'block';
+            els.loadingText.style.display = 'block';
+            els.modal.classList.add('hidden');
+            els.error.classList.add('opacity-0');
+
+            // --- Async Fetch ---
+            // Small artificial delay so the UI doesn't flicker too fast on fast networks
+            const wordPromise = fetchRandomWord(currentLen);
+            const delayPromise = new Promise(resolve => setTimeout(resolve, 600));
+            
+            const [fetchedWord] = await Promise.all([wordPromise, delayPromise]);
+            
+            currentWord = fetchedWord;
+            maxAttempts = MAX_ATTEMPTS_CONFIG[currentLen];
+            attempts = 0;
+            
+            console.log(`Secret (${currentLen}):`, currentWord); // Debug
+
+            // UI State: Ready
+            isLoading = false;
             els.input.disabled = false;
+            els.submitBtn.disabled = false;
+            els.giveUpBtn.style.visibility = 'visible';
             els.input.maxLength = currentLen;
             els.input.focus();
             els.targetLen.textContent = currentLen;
             els.attemptCount.textContent = '0';
             els.maxAttemptCount.textContent = maxAttempts;
-            els.modal.classList.add('hidden');
-            els.error.classList.add('opacity-0');
+
+            // Hide Spinner, Show "Start Guessing"
+            els.loadingSpinner.style.display = 'none';
+            els.loadingText.style.display = 'none';
+            els.startText.style.display = 'block';
         }
 
         // --- Core Logic ---
         function giveUp() {
-            if (gameOver) return;
+            if (gameOver || isLoading) return;
             
             gameOver = true;
             els.input.disabled = true;
+            els.submitBtn.disabled = true;
 
-            // Show "Gave Up" Modal
             els.modalTitle.textContent = "YOU GAVE UP";
             els.modalTitle.className = "text-3xl font-black mb-2 tracking-tight text-slate-400";
             els.modalContent.innerHTML = `
@@ -221,7 +276,7 @@
         }
 
         function handleGuess() {
-            if (gameOver) return;
+            if (gameOver || isLoading) return;
 
             const guess = els.input.value.toUpperCase().trim();
 
@@ -283,6 +338,7 @@
         function handleWin() {
             gameOver = true;
             els.input.disabled = true;
+            els.submitBtn.disabled = true;
             
             if (attempts < sessionBestScore) {
                 sessionBestScore = attempts;
@@ -301,6 +357,7 @@
         function handleLoss() {
             gameOver = true;
             els.input.disabled = true;
+            els.submitBtn.disabled = true;
             
             els.modalTitle.textContent = "OUT OF MOVES";
             els.modalTitle.className = "text-3xl font-black mb-2 tracking-tight text-red-500";
@@ -323,6 +380,7 @@
             if (e.key === 'Enter') handleGuess();
         });
 
+        // Initial Start
         setDifficulty(4); 
     </script>
 </body>
